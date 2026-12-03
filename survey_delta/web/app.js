@@ -271,6 +271,7 @@
           side = undefined;
           progress("comparing", 4);
           result = SurveyDeltaCompare.compare(before, after);
+          result.sources = { old: data.files.before.name, new: data.files.after.name };
         } else if (data.action === "preview") {
           result = await SurveyDeltaImport.previewHeaders(byteSource(data.file));
         } else if (data.action === "export") {

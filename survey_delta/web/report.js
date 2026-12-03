@@ -120,6 +120,11 @@
         "</div><div><h4>" + strings.after + "</h4>" + options(question.after) + "</div></div></section>";
     }).join("");
 
+    const sources = report.sources
+      ? '<p class="sources">' + strings.before + " · <bdi>" + escapeHtml(report.sources.old) +
+        "</bdi><br>" + strings.after + " · <bdi>" + escapeHtml(report.sources.new) + "</bdi></p>"
+      : "";
+
     return [
       '<!doctype html><html lang="', language, '"><head><meta charset="utf-8">',
       '<meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -128,13 +133,14 @@
       "body{background:#f6f6ef;color:#172921;margin:0 auto;padding:2rem 1.25rem;max-width:75rem;font:1rem/1.5 system-ui,sans-serif}",
       "h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:2.4rem}h2{margin-top:2.1rem}",
       "h3,h4{margin:.5rem 0}.decision{background:#e5ede2;padding:1rem;border-radius:.5rem;border-inline-start:.4rem solid #45735b}",
+      ".sources bdi{white-space:pre-wrap;overflow-wrap:anywhere}",
       ".table-wrapper{overflow:auto}table{width:100%;border-collapse:collapse;background:white;margin-bottom:1rem}",
       "th,td{text-align:start;padding:.6rem;border:1px solid #d0dcd2;vertical-align:top;overflow-wrap:anywhere}td{white-space:pre-wrap}",
       "th{background:#e9efe6}pre{margin:0;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}",
       "code{font-size:.95em;white-space:pre-wrap}.sides{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr));gap:1rem}",
       "@media print{body{background:white;padding:0}.table-wrapper{overflow:visible}tr{break-inside:avoid}}",
       "</style></head><body><header><p>", strings.scope, "</p><h1>", strings.title,
-      '</h1></header><main><p class="decision"><strong>', escapeHtml(strings[report.severity] ?? report.severity),
+      '</h1>', sources, '</header><main><p class="decision"><strong>', escapeHtml(strings[report.severity] ?? report.severity),
       "</strong><br>", escapeHtml(report.explanation), "</p><h2>", strings.changes, "</h2>",
       changes ? '<div class="table-wrapper" tabindex="0"><table><thead><tr><th scope="col">' + strings.question +
         '</th><th scope="col">' + strings.change + '</th><th scope="col">' + strings.reason +

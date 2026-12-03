@@ -4,7 +4,7 @@ A comparison joins exact question IDs. Options belong to a question and join by 
 
 ## Native XLSX
 
-Use a standard non-macro `.xlsx` with exactly two worksheets. Row 1 contains these case-sensitive headers in this order:
+Use a standard non-macro `.xlsx` with exactly two worksheets. The browser and CLI both read UTF-8 XML and UTF-16 XML with a little-endian or big-endian byte order mark (BOM). Each XML part can use its own encoding. Row 1 contains these case-sensitive headers in this order:
 
 | Worksheet | Required header sequence |
 | --- | --- |
@@ -42,7 +42,7 @@ Arrays preserve record order. JSON requires actual Booleans and objects for opti
 
 ## Report schema and v0.1 migration
 
-Legacy XLSX inputs, `compare OLD NEW --out DIR`, UTF-8 JSON, self-contained HTML, the `decision` values and exit codes remain supported. V1 adds `severity`, `explanation` and `code_table`. Each code table entry has `question_id` plus ordered `before` and `after` arrays of `{code,label}` records. Use these arrays for exact code history. The CLI output also records source basenames.
+Legacy XLSX inputs, `compare OLD NEW --out DIR`, UTF-8 JSON, self-contained HTML, the `decision` values and exit codes remain supported. V1 adds `severity`, `explanation` and `code_table`. Each code table entry has `question_id` plus ordered `before` and `after` arrays of `{code,label}` records. Use these arrays for exact code history. In both the browser and CLI, `report.json` records the baseline and candidate filenames in `sources.old` and `sources.new`. The HTML report shows those filenames beside the before and after labels. Both exports use basenames only.
 
 V1 adds visible question-move and duplicate-label findings. A duplicate label can now make an unchanged schema require review. Missing `required`, `scale` and `metadata` compare as false, unspecified and empty respectively. Optional questions and choices are compatible additions. A new required question and a tightened existing requirement are unsafe. An exact-label recode is unsafe, even if it looks like a formatting cleanup.
 

@@ -17,6 +17,8 @@
   const CSV_MEMBERS = { questions: "questions.csv", options: "options.csv" };
   const BLANK = /^[\u0009-\u000d\u001c-\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]*$/u;
   const UTF8 = new TextDecoder("utf-8", { fatal: true });
+  const UTF16LE = new TextDecoder("utf-16le", { fatal: true });
+  const UTF16BE = new TextDecoder("utf-16be", { fatal: true });
 
   function fail(filename, location, message) {
     const error = new Error(filename + (location ? ": " + location : "") + ": " + message);
@@ -37,12 +39,19 @@
     return member + "!" + columnName(column) + row;
   }
 
-  function decode(bytes, filename, member) {
+  function decode(bytes, filename, member, decoder = UTF8) {
     try {
-      return UTF8.decode(bytes);
+      return decoder.decode(bytes);
     } catch {
-      fail(filename, member, "expected UTF-8 text");
+      fail(filename, member, "expected " + decoder.encoding.toUpperCase() + " text");
     }
+  }
+
+  function decodeXML(bytes, filename, member) {
+    let decoder = UTF8;
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) decoder = UTF16LE;
+    else if (bytes[0] === 0xfe && bytes[1] === 0xff) decoder = UTF16BE;
+    return decode(bytes, filename, member, decoder);
   }
 
   function isObject(value) {
@@ -282,7 +291,7 @@
     return (crc ^ 0xffffffff) >>> 0;
   }
 
-  function zipDirectory(buffer, filename) {
+  function zipDirectory(buffer, filename, decodeMember = decode) {
     const bytes = new Uint8Array(buffer);
     const view = new DataView(buffer);
     const u16 = (offset) => view.getUint16(offset, true);
@@ -374,7 +383,7 @@
           ? compressed
           : await inflate(compressed, entry.size, filename, path);
         if (crc32(content) !== entry.crc) bad(path, "ZIP checksum mismatch");
-        return decode(content, filename, path);
+        return decodeMember(content, filename, path);
       },
     };
   }
@@ -941,8 +950,8 @@
     const { filename, ext, buffer } = await input(file, [".xlsx", ".zip", ".json"]);
     if (mapping !== undefined && ext !== ".zip") fail(filename, null, "mapping requires a CSV ZIP bundle");
     if (ext === ".json") return readJSON(decode(new Uint8Array(buffer), filename, null), filename);
-    const archive = zipDirectory(buffer, filename);
-    return ext === ".xlsx" ? readXLSX(archive, filename) : readCSV(archive, filename, mapping);
+    if (ext === ".xlsx") return readXLSX(zipDirectory(buffer, filename, decodeXML), filename);
+    return readCSV(zipDirectory(buffer, filename), filename, mapping);
   }
 
   async function previewHeaders(file) {

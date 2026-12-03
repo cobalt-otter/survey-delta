@@ -66,3 +66,16 @@ test("HTML renders translated headings, escapes report text, and contains no exe
   assert.doesNotMatch(output.text, /<script\b/i);
   assert.match(output.text, /<code>01<\/code>/);
 });
+
+test("HTML identifies and escapes both source filenames with localized labels", () => {
+  const namedReport = {
+    ...report,
+    sources: { old: "问卷 & 旧版.xlsx", new: "问卷新版.xlsx" },
+  };
+  const english = exporter().serialize("html", namedReport, "en").text;
+  const chinese = exporter().serialize("html", namedReport, "zh-CN").text;
+  assert.match(english, /Before · <bdi>问卷 &amp; 旧版\.xlsx<\/bdi>/u);
+  assert.match(english, /After · <bdi>问卷新版\.xlsx<\/bdi>/u);
+  assert.match(chinese, /旧版 · <bdi>问卷 &amp; 旧版\.xlsx<\/bdi>/u);
+  assert.match(chinese, /新版 · <bdi>问卷新版\.xlsx<\/bdi>/u);
+});

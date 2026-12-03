@@ -11,7 +11,10 @@ import platform
 import re
 from tempfile import TemporaryDirectory
 import unittest
+from xml.etree import ElementTree
+from zipfile import ZIP_DEFLATED, ZipFile
 
+from openpyxl import Workbook
 from playwright.sync_api import expect, sync_playwright
 
 from test_parity_v1 import (
@@ -133,6 +136,59 @@ class BrowserAcceptanceTests(unittest.TestCase):
             with self.subTest(case=case["name"]):
                 self.verify_parity(case, index)
 
+    def test_utf16_worksheet_boms_match_cli_and_preserve_text_codes(self):
+        before = self.folder / "旧版问卷.xlsx"
+        workbook = Workbook()
+        questions = workbook.active
+        questions.title = "Questions"
+        questions.append(["question_id", "type", "wording"])
+        questions.append(["Q7", "single_choice", "你同意吗？"])
+        options = workbook.create_sheet("Options")
+        options.append(["question_id", "code", "label"])
+        options.append(["Q7", "01", "未作答"])
+        options.append(["Q7", "1", "不同意"])
+        workbook.save(before)
+
+        options["C3"] = "同意"
+        changed = io.BytesIO()
+        workbook.save(changed)
+        workbook.close()
+
+        cases = (
+            ("utf-16-le", changed, "同意", "unsafe", 2),
+            ("utf-16-be", before, "不同意", "compatible", 0),
+        )
+        xml_parts = {"xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml"}
+        for encoding, source, label, severity, exit_code in cases:
+            with self.subTest(encoding=encoding):
+                after = self.folder / f"新版问卷-{encoding}.xlsx"
+                with ZipFile(source) as original, ZipFile(after, "w", ZIP_DEFLATED) as candidate:
+                    for name in original.namelist():
+                        data = original.read(name)
+                        if name in xml_parts:
+                            xml = ElementTree.tostring(ElementTree.fromstring(data), encoding="unicode")
+                            data = ('\ufeff<?xml version="1.0" encoding="UTF-16"?>' + xml).encode(encoding)
+                        candidate.writestr(name, data)
+
+                case = {
+                    "old": str(before), "new": str(after), "exit": exit_code,
+                    "severity": severity, "changes": [],
+                }
+                if severity == "unsafe":
+                    case["changes"] = [{
+                        "question_id": "Q7", "kind": "code_label_changed", "severity": "unsafe",
+                        "code": "1", "before": "不同意", "after": label,
+                    }]
+                cli_report = verify_cli(self, case, self.folder / encoding)
+                self.select_files(before, after)
+                self.compare()
+                self.expect_status(severity)
+                report = json.loads(self.download("json"))
+                self.assertEqual(canonical_report(report), canonical_report(cli_report))
+                self.assertEqual(report["code_table"][0]["after"], [
+                    {"code": "01", "label": "未作答"}, {"code": "1", "label": label},
+                ])
+
     def test_large_schema_matches_cli_including_last_affected_question(self):
         case = large_case(self.folder)
         cli = verify_cli(self, case, self.folder / "reports")
@@ -240,6 +296,36 @@ class BrowserAcceptanceTests(unittest.TestCase):
         expect(self.page.locator("#result-status")).to_be_hidden()
         self.compare()
         self.expect_status("unsafe")
+
+    def test_downloaded_reports_identify_the_compared_files(self):
+        old = self.folder / "问卷 & 旧版.json"
+        new = self.folder / "问卷 & 新版.json"
+        for path, label in ((old, "不同意"), (new, "同意")):
+            definition = {
+                "schema_version": 1,
+                "questions": [{"question_id": "Q7", "type": "single_choice", "wording": "你同意吗？"}],
+                "options": [
+                    {"question_id": "Q7", "code": "01", "label": "未作答"},
+                    {"question_id": "Q7", "code": "1", "label": label},
+                ],
+            }
+            path.write_text(json.dumps(definition, ensure_ascii=False), encoding="utf-8")
+
+        self.select_files(old, new)
+        self.compare()
+        self.expect_status("unsafe")
+        report = json.loads(self.download("json"))
+        self.assertEqual(report["sources"], {"old": old.name, "new": new.name})
+        cli = verify_cli(self, {
+            "old": old, "new": new, "exit": 2, "severity": "unsafe",
+            "changes": [{"question_id": "Q7", "kind": "code_label_changed", "code": "1"}],
+        }, self.folder / "cli")
+        self.assertEqual(report, cli)
+        self.assertEqual([option["code"] for option in report["code_table"][0]["after"]], ["01", "1"])
+        self.page.locator("#language-select").select_option("zh-CN")
+        html = self.download("html").decode("utf-8")
+        self.assertIn("问卷 &amp; 旧版.json", html)
+        self.assertIn("问卷 &amp; 新版.json", html)
 
     def test_language_switch_updates_document_language(self):
         language = self.page.locator("#language-select")
