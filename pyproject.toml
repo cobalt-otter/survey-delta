@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "survey-delta"
+version = "0.1.0"
+description = "Offline comparison of XLSX survey question and option definitions"
+readme = "README.md"
+license = {file = "LICENSE"}
+requires-python = ">=3.9"
+dependencies = ["openpyxl>=3.1,<4"]
+
+[project.scripts]
+survey-delta = "survey_delta.__main__:main"
+
+[tool.setuptools]
+packages = ["survey_delta"]
