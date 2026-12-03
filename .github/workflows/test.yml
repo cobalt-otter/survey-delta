@@ -1,4 +1,4 @@
-name: SurveyDelta tests
+name: SurveyDelta verification
 
 on: [push, pull_request]
 
@@ -7,15 +7,112 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-24.04
+    name: CLI / ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.9", "3.12"]
+        include:
+          - {os: ubuntu-24.04, python: "3.9"}
+          - {os: ubuntu-24.04, python: "3.12"}
+          - {os: macos-15, python: "3.12"}
+          - {os: windows-2025, python: "3.12"}
+    env:
+      PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - run: python -m pip install .
       - run: python -m unittest discover -s tests -v
+      - run: node --test tests/browser-import.test.mjs tests/browser_report.test.cjs
       - run: survey-delta compare examples/example-zh.xlsx examples/acceptance/option-reordered.xlsx --out reports/reorder
+      - run: survey-delta ui --output reports/viewer
+
+  browser:
+    name: Chromium / ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025, macos-15]
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install . -r tests/browser_requirements.txt
+      - if: runner.os == 'Linux'
+        run: python -m playwright install --with-deps chromium
+      - if: runner.os != 'Linux'
+        run: python -m playwright install chromium
+      - run: python tests/browser_e2e.py
+
+  distribution:
+    name: Build, audit and verify packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --require-hashes --only-binary=:all: -r requirements/build.txt -r requirements/runtime.txt
+      - run: python scripts/check_release.py --tree HEAD --audit
+      - run: python scripts/build_release.py --out dist
+      - run: python scripts/benchmark.py --runs 1 --json
+      - name: Install the built wheel and verify its offline assets
+        shell: bash
+        run: |
+          python -m pip install --no-deps dist/*.whl
+          cd "$RUNNER_TEMP"
+          survey-delta --version
+          survey-delta ui --output exported-surveydelta
+          test -s exported-surveydelta/index.html
+          survey-delta validate "$GITHUB_WORKSPACE/examples/v1/before.xlsx"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: surveydelta-distributions
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified v1.0.0
+    needs: [test, browser, distribution]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && startsWith(github.event.head_commit.message, 'Release SurveyDelta v1.0.0')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: surveydelta-distributions
+          path: dist
+      - name: Check assets, create annotated tag and publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum -c SHA256SUMS)
+          if git rev-parse -q --verify refs/tags/v1.0.0 >/dev/null; then
+            test "$(git cat-file -t refs/tags/v1.0.0)" = tag
+            test "$(git rev-parse 'v1.0.0^{commit}')" = "$GITHUB_SHA"
+          else
+            git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com tag -a v1.0.0 "$GITHUB_SHA" -m "SurveyDelta v1.0.0"
+            git push origin refs/tags/v1.0.0
+          fi
+          sed -n '/^## v1.0.0$/,/^## v0.1.0$/{ /^## /d; p; }' CHANGELOG.md > "$RUNNER_TEMP/surveydelta-release.md"
+          gh release create v1.0.0 --verify-tag --title "SurveyDelta v1.0.0" --notes-file "$RUNNER_TEMP/surveydelta-release.md" dist/*

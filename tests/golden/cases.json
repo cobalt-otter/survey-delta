@@ -1,0 +1,170 @@
+[
+  {
+    "name": "native XLSX and UTF-8 BOM CSV retain the same bilingual definitions",
+    "old": "examples/v1/before.xlsx",
+    "new": "tests/golden/equivalent-bom.zip",
+    "exit": 0,
+    "severity": "compatible",
+    "changes": [],
+    "q7_codes": ["01", "1", "2"],
+    "q7_after_labels": ["未作答", "不同意", "Neither / 中立"]
+  },
+  {
+    "name": "only option order changes and 01 remains distinct from 1",
+    "old": "examples/v1/before.xlsx",
+    "new": "tests/golden/reordered.json",
+    "exit": 0,
+    "severity": "compatible",
+    "changes": [
+      {"question_id": "Q7", "kind": "option_reordered", "severity": "compatible", "before": ["01", "1", "2"], "after": ["2", "1", "01"]}
+    ],
+    "q7_codes": ["2", "1", "01"],
+    "q7_after_labels": ["Neither / 中立", "不同意", "未作答"]
+  },
+  {
+    "name": "Q7 code 1 reverses meaning",
+    "old": "examples/v1/before.xlsx",
+    "new": "tests/golden/q7-meaning.json",
+    "exit": 2,
+    "severity": "unsafe",
+    "changes": [
+      {"question_id": "Q7", "kind": "code_label_changed", "severity": "unsafe", "code": "1", "before": "不同意", "after": "同意"}
+    ],
+    "q7_codes": ["01", "1", "2"],
+    "q7_after_labels": ["未作答", "同意", "Neither / 中立"]
+  },
+  {
+    "name": "punctuation change requires review",
+    "old": "examples/v1/before.xlsx",
+    "new": "tests/golden/wording.json",
+    "exit": 1,
+    "severity": "review",
+    "changes": [
+      {"question_id": "Q2", "kind": "wording_changed", "severity": "review", "before": "Any comments?", "after": "Any comments?!"}
+    ]
+  },
+  {
+    "name": "demo includes every severity",
+    "old": "examples/v1/before.xlsx",
+    "new": "examples/v1/after.zip",
+    "exit": 2,
+    "severity": "unsafe",
+    "changes": [
+      {"question_id": "Q7", "kind": "option_reordered", "severity": "compatible", "before": ["01", "1", "2"], "after": ["2", "1", "01"]},
+      {"question_id": "Q7", "kind": "code_label_changed", "severity": "unsafe", "code": "1", "before": "不同意", "after": "同意"},
+      {"question_id": "Q2", "kind": "wording_changed", "severity": "review", "before": "Any comments?", "after": "Any comments?!"},
+      {"question_id": "Q3", "kind": "question_added", "severity": "compatible"}
+    ],
+    "q7_codes": ["2", "1", "01"],
+    "q7_after_labels": ["Neither / 中立", "同意", "未作答"]
+  },
+  {
+    "name": "same label recode and duplicate labels",
+    "old": "examples/v1/before.xlsx",
+    "new": "tests/golden/recoded.json",
+    "exit": 2,
+    "severity": "unsafe",
+    "selected_changes": [
+      {"question_id": "Q7", "kind": "label_recoded", "severity": "unsafe", "label": "未作答", "before": "01", "after": "001"},
+      {"question_id": "Q7", "kind": "duplicate_label", "severity": "review", "label": "同意", "before": [], "after": ["3", "4"]}
+    ],
+    "q7_codes": ["001", "1", "2", "3", "4"],
+    "q7_after_labels": ["未作答", "不同意", "Neither / 中立", "同意", "同意"]
+  },
+  {
+    "name": "typed fields and relative question moves",
+    "old": "tests/golden/typed-before.json",
+    "new": "tests/golden/typed-after.xlsx",
+    "exit": 2,
+    "severity": "unsafe",
+    "changes": [
+      {"question_id": "Q1", "kind": "question_moved", "severity": "compatible", "before": 1, "after": 2},
+      {"question_id": "Q2", "kind": "question_moved", "severity": "compatible", "before": 2, "after": 1},
+      {"question_id": "Q1", "kind": "required_changed", "severity": "unsafe", "before": false, "after": true},
+      {"question_id": "Q1", "kind": "scale_changed", "severity": "unsafe", "before": {"min": 0, "max": 5, "step": 1}, "after": {"min": 0, "max": 10, "step": 1}},
+      {"question_id": "Q1", "kind": "metadata_changed", "severity": "review", "before": {"topic": "回馈"}, "after": {"topic": "Feedback/回馈"}}
+    ]
+  },
+  {
+    "name": "typed BOM CSV preserves embedded CRLF and optional fields",
+    "old": "tests/golden/typed-before.json",
+    "new": "tests/golden/typed-bom.zip",
+    "exit": 1,
+    "severity": "review",
+    "changes": [
+      {"question_id": "Q1", "kind": "wording_changed", "severity": "review", "before": "Rate this / 评分", "after": "Rate this / 评分\r\n请打分"}
+    ]
+  },
+  {
+    "name": "explicit mapping restores native CSV fields",
+    "old": "examples/v1/before.xlsx",
+    "new": "tests/golden/non-native-bom.zip",
+    "new_map": "tests/golden/csv-mapping.json",
+    "exit": 0,
+    "severity": "compatible",
+    "changes": [],
+    "q7_codes": ["01", "1", "2"]
+  },
+  {
+    "name": "v0.1 shipped workbooks compare unchanged",
+    "old": "examples/example-zh.xlsx",
+    "new": "examples/acceptance/unchanged.xlsx",
+    "exit": 0,
+    "severity": "compatible",
+    "changes": []
+  },
+  {
+    "name": "duplicate JSON question ID is located",
+    "new": "tests/golden/duplicate-id.json",
+    "exit": 3,
+    "location": "questions[1].question_id"
+  },
+  {
+    "name": "missing JSON question ID is located",
+    "new": "tests/golden/missing-id.json",
+    "exit": 3,
+    "location": "questions[0].question_id"
+  },
+  {
+    "name": "unrecognized JSON schema version is rejected",
+    "new": "tests/golden/schema-v0.json",
+    "exit": 3,
+    "location": "schema_version"
+  },
+  {
+    "name": "numeric Excel question ID is rejected",
+    "new": "tests/golden/numeric-id.xlsx",
+    "exit": 3,
+    "location": "Questions!A2"
+  },
+  {
+    "name": "formula-backed Excel wording is rejected",
+    "new": "tests/golden/formula.xlsx",
+    "exit": 3,
+    "location": "Questions!C2"
+  },
+  {
+    "name": "duplicate Excel code identifies second occurrence",
+    "new": "tests/golden/duplicate-code.xlsx",
+    "exit": 3,
+    "location": "Options!B5"
+  },
+  {
+    "name": "missing Excel code is rejected",
+    "new": "tests/golden/empty-code.xlsx",
+    "exit": 3,
+    "location": "Options!B2"
+  },
+  {
+    "name": "unmapped CSV headers are rejected",
+    "new": "tests/golden/non-native-bom.zip",
+    "exit": 3,
+    "location": "questions.csv!A1"
+  },
+  {
+    "name": "invalid UTF-8 input identifies the CSV member",
+    "new": "tests/golden/invalid-utf8.zip",
+    "exit": 3,
+    "location": "options.csv"
+  }
+]

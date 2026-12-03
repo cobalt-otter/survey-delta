@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "questions": [
+    {
+      "question_id": "Q1",
+      "type": "scale",
+      "wording": "Rate this / 评分",
+      "required": false,
+      "scale": {
+        "min": 0,
+        "max": 5,
+        "step": 1
+      },
+      "metadata": {
+        "topic": "回馈"
+      }
+    },
+    {
+      "question_id": "Q2",
+      "type": "text",
+      "wording": "Any comments?"
+    }
+  ],
+  "options": []
+}

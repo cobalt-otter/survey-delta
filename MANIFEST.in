@@ -1,0 +1,7 @@
+include CHANGELOG.md CONTRIBUTING.md DEVELOPMENT-V1.md LICENSE THIRD_PARTY_NOTICES.md
+recursive-include docs *.md
+recursive-include examples *.xlsx *.zip *.json
+recursive-include requirements *.txt
+recursive-include scripts *.py
+recursive-include tests *.py *.json *.zip *.xlsx *.cjs *.mjs *.txt
+recursive-include survey_delta *.json *.js *.html *.css

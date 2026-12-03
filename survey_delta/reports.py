@@ -1,8 +1,8 @@
-"""Write the JSON and self-contained HTML views of one comparison."""
+"""Offline, UTF-8 report writers for the CLI."""
 
+import csv
 from collections import Counter
 from contextlib import contextmanager
-import fcntl
 from html import escape
 import json
 import os
@@ -10,111 +10,160 @@ from pathlib import Path
 from shutil import copyfile
 from tempfile import TemporaryDirectory
 
-
-VERDICTS = {
-    "direct_merge": "可直接合并",
-    "manual_review": "需人工确认",
-    "blocked": "禁止直接合并",
-}
+VERDICTS = {"direct_merge": "可直接合并", "manual_review": "需人工确认", "blocked": "禁止直接合并"}
+EN_VERDICTS = {"direct_merge": "Compatible", "manual_review": "Review needed", "blocked": "Unsafe"}
 KINDS = {
-    "question_added": "新增题目",
-    "question_removed": "删除题目",
-    "type_changed": "题型改动",
-    "wording_changed": "措辞变化，请人工核对含义",
-    "option_added": "新增选项",
-    "option_removed": "删除选项",
-    "option_reordered": "共有选项重排",
-    "code_label_changed": "同一编码的标签改变",
-    "label_recoded": "同一标签换码",
-    "label_recode_ambiguous": "重复标签涉及多组编码，需核对对应关系",
+    "question_added": "新增题目", "question_removed": "删除题目", "question_moved": "题目移动",
+    "type_changed": "题型改动", "wording_changed": "措辞变化", "option_added": "新增选项",
+    "option_removed": "删除选项", "option_reordered": "共有选项重排", "code_label_changed": "同码标签改变",
+    "label_recoded": "同标签换码", "label_recode_ambiguous": "换码对应关系待确认",
+    "duplicate_label": "重复标签", "required_changed": "必答设置改变",
+    "scale_changed": "量表改变", "metadata_changed": "元数据改变",
 }
 CSS = """
-* { box-sizing: border-box; } body { margin: 0; background: #f2f4f2; color: #192d28;
-font: 16px/1.6 system-ui, sans-serif; } main { max-width: 62rem; margin: auto; padding: 2rem 1.25rem; }
-h1 { font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1.2; margin: .4rem 0; }
-h2, h3 { line-height: 1.35; } h3 { margin: .3rem 0 .75rem; } header, article { background: white;
-padding: 1.3rem; margin: .8rem 0; border: 1px solid #cad5cc; border-radius: .55rem; }
-header { border-top: .35rem solid #375c51; } .result { font-size: 1.2rem; font-weight: 650; }
-.direct_merge { color: #136342; } .manual_review { color: #795000; } .blocked { color: #9a2929; }
-ul { display: flex; gap: .5rem 1.4rem; flex-wrap: wrap; padding: 0; list-style: none; }
-dl { display: grid; grid-template-columns: 1fr 1fr; gap: .8rem; margin: .8rem 0 0; }
-dt { color: #4a5c55; } dd { margin: .2rem 0 0; } dl div { background: #f5f7f3; padding: .6rem; }
-pre, p, h3, dd { white-space: pre-wrap; overflow-wrap: anywhere; } pre { margin: 0; font: inherit; }
-code { font-size: .95em; } @media (max-width: 35rem) { dl { grid-template-columns: 1fr; } }
-@media print { body { background: white; } article { break-inside: avoid; } }
+*{box-sizing:border-box}body{margin:0;background:#f3f5f1;color:#172923;font:16px/1.55 system-ui,sans-serif}
+main{max-width:64rem;margin:auto;padding:2rem 1rem}header,article,details{padding:1.15rem;margin:.85rem 0;background:white;border:1px solid #c6cfc8;border-radius:.5rem}
+header{border-top:.35rem solid #38594f}h1,h2,h3{line-height:1.2}h1{font-size:clamp(1.85rem,5vw,3rem)}
+h3{margin:.4rem 0}.direct_merge{color:#165b42}.manual_review{color:#754b08}.blocked{color:#942521}
+dl{display:grid;grid-template-columns:1fr 1fr;gap:1rem}dl div{padding:.65rem;background:#f0f4f0}
+dd{margin:0}pre,dd,summary,h3,td,p{overflow-wrap:anywhere;white-space:pre-wrap}pre{margin:0;font:inherit}
+table{width:100%;border-collapse:collapse}td,th{padding:.4rem;text-align:left;border-bottom:1px solid #d4ddd6}
+summary{cursor:pointer;font-weight:650}summary:focus-visible,a:focus-visible{outline:3px solid #216252}
+@media(max-width:38rem){dl{grid-template-columns:1fr}}@media print{article{break-inside:avoid}}
 """
+
+
+def _json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
 
 
 def _display(value):
     if value is None:
         return "—"
-    if isinstance(value, str):
-        return escape(value)
-    return escape(json.dumps(value, ensure_ascii=False, indent=2))
+    return escape(value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, indent=2))
 
 
-def _card(change):
-    verdict = change["decision"]
-    detail = ""
-    for key, title in (("code", "编码"), ("label", "标签")):
-        if key in change:
-            detail += f"<p>{title} <code>{_display(change[key])}</code></p>"
-    return (f'<article><strong class="{verdict}">{VERDICTS[verdict]}</strong>'
-            f'<h3>{_display(change["question_id"])} · {KINDS[change["kind"]]}</h3>{detail}'
-            f'<dl><div><dt>旧版</dt><dd><pre>{_display(change["before"])}</pre></dd></div>'
-            f'<div><dt>新版</dt><dd><pre>{_display(change["after"])}</pre></dd></div></dl></article>')
+def _write_csv(stream, report):
+    writer = csv.writer(stream)
+    writer.writerow(("record", "question_id_json", "kind", "severity", "code_json",
+                     "label_json", "before_json", "after_json"))
+    for event in report["changes"]:
+        writer.writerow(("change", _json(event["question_id"]), event["kind"], event.get("severity", ""),
+                         _json(event.get("code")), _json(event.get("label")),
+                         _json(event["before"]), _json(event["after"])))
+    for table in report.get("code_table", []):
+        for side in ("before", "after"):
+            for opt in table[side]:
+                writer.writerow(("code_table", _json(table["question_id"]), side, "",
+                                 _json(opt["code"]), _json(opt["label"]), "null", "null"))
 
 
-def render_html(report):
-    verdict, changes = report["decision"], report["changes"]
-    counts = Counter(item["decision"] for item in changes)
-    totals = "".join(f'<li class="{key}">{label} · {counts[key]}</li>'
-                     for key, label in VERDICTS.items())
-    cards = "".join(_card(item) for item in changes) or "<p>两版题目定义一致。</p>"
-    sources = report["sources"]
-    return (f'<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
-            f'<meta name="viewport" content="width=device-width, initial-scale=1">'
-            f'<title>SurveyDelta · 题目定义对比</title><style>{CSS}</style></head><body><main>'
-            f'<header><b>SurveyDelta v0.1</b><h1>题目定义对比</h1>'
-            f'<p>旧版 {_display(sources["old"])}<br>新版 {_display(sources["new"])}</p>'
-            f'<p class="result {verdict}">整体结论 · {VERDICTS[verdict]}</p>'
-            f'<ul>{totals}</ul><p>结论适用于按题目 ID 与文本编码对齐定义。'
-            f'措辞的含义需由人核对。</p></header>'
-            f'<h2>变更明细 · {len(changes)}</h2>{cards}</main></body></html>\n')
+def _html_parts(report, lang):
+    zh = lang == "zh-CN"
+    labels = VERDICTS if zh else EN_VERDICTS
+    title = "题目定义对比" if zh else "Survey definition comparison"
+    before, after = ("旧版", "新版") if zh else ("Before", "After")
+    verdict = report["decision"]
+    changes = report["changes"]
+    totals = Counter(item["decision"] for item in changes)
+    yield (f'<!doctype html><html lang="{lang}"><meta charset="utf-8">'
+           f'<meta name="viewport" content="width=device-width, initial-scale=1">'
+           f'<title>SurveyDelta · {title}</title><style>{CSS}</style><main>'
+           f'<header><b>SurveyDelta 1.0</b><h1>{title}</h1>'
+           f'<p>{before} · {_display(report["sources"]["old"])}<br>{after} · {_display(report["sources"]["new"])}</p>'
+           f'<h2 class="{verdict}">{"整体结论" if zh else "Overall result"} · {labels[verdict]}</h2>')
+    yield "<p>" + " · ".join(f"{name} {totals[key]}" for key, name in labels.items()) + "</p>"
+    yield f'<p>{_display(report.get("explanation", ""))}</p></header>'
+    yield f'<h2>{"变更明细" if zh else "Changes"} · {len(changes)}</h2>'
+    if not changes:
+        yield "<p>两版定义一致。</p>" if zh else "<p>The two definitions match.</p>"
+    for item in changes:
+        category = item["decision"]
+        kind = item["kind"]
+        title = KINDS.get(kind, kind) if zh else kind.replace("_", " ").capitalize()
+        yield (f'<article><strong class="{category}">{labels[category]}</strong>'
+               f'<h3>{_display(item["question_id"])} · {_display(title)}</h3>')
+        for key, caption in (("code", "编码" if zh else "Code"), ("label", "标签" if zh else "Label")):
+            if key in item:
+                yield f'<p>{caption} · <code>{_display(item[key])}</code></p>'
+        yield (f'<p>{_display(item.get("explanation", ""))}</p>'
+               f'<dl><div><dt>{before}</dt><dd><pre>{_display(item["before"])}</pre></dd></div>'
+               f'<div><dt>{after}</dt><dd><pre>{_display(item["after"])}</pre></dd></div></dl></article>')
+    yield '<h2>' + ("编码对照" if zh else "Code tables") + '</h2>'
+    any_codes = False
+    for table in report.get("code_table", []):
+        if not (table["before"] or table["after"]):
+            continue
+        any_codes = True
+        yield f'<details><summary>{_display(table["question_id"])}</summary>'
+        for key, caption in (("before", before), ("after", after)):
+            yield f'<table><caption>{caption}</caption><tr><th scope="col">Code</th><th scope="col">Label</th></tr>'
+            for opt in table[key]:
+                yield f'<tr><td><code>{_display(opt["code"])}</code></td><td>{_display(opt["label"])}</td></tr>'
+            yield '</table>'
+        yield '</details>'
+    if not any_codes:
+        yield '<p>' + ("没有选项编码。" if zh else "No option codes.") + '</p>'
+    yield '</main></html>\n'
+
+
+def render_html(report, lang="zh-CN"):
+    return "".join(_html_parts(report, lang))
 
 
 @contextmanager
 def _output_lock(directory):
-    # Directory locks serialize writers without leaving a lock file after a crash.
-    fd = os.open(directory, os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        yield
-    finally:
-        os.close(fd)
+    if os.name == "nt":
+        import msvcrt
+        # Windows releases byte-range locks when a writer exits. Keep the lock inode stable.
+        path = directory / ".survey-delta.lock"
+        if path.is_symlink():
+            raise OSError("Invalid output lock file")
+        with path.open("a+b") as lock:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+        fd = os.open(directory, os.O_RDONLY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            yield
+        finally:
+            os.close(fd)
 
 
-def write_reports(directory, report):
+def write_reports(directory, report, lang="zh-CN"):
+    """Stage all views and restore prior regular files on a failed replacement."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
-    content = {"report.json": json.dumps(report, ensure_ascii=False, indent=2) + "\n",
-               "report.html": render_html(report)}
-    with _output_lock(directory), TemporaryDirectory(dir=directory) as staging:
-        stage = Path(staging)
-        for name, body in content.items():
+    names = ("report.json", "report.csv", "report.html")
+    with _output_lock(directory), TemporaryDirectory(dir=directory) as temp:
+        stage = Path(temp)
+        for name in names:
             target = directory / name
             if target.is_symlink() or (target.exists() and not target.is_file()):
                 raise OSError(f"{name}: expected a regular output file")
-            (stage / name).write_text(body, encoding="utf-8")
             if target.exists():
                 copyfile(target, stage / (name + ".previous"))
-        replaced = []
+        with (stage / "report.json").open("w", encoding="utf-8", newline="\n") as stream:
+            json.dump(report, stream, ensure_ascii=False, indent=2, allow_nan=False)
+            stream.write("\n")
+        with (stage / "report.csv").open("w", encoding="utf-8-sig", newline="") as stream:
+            _write_csv(stream, report)
+        with (stage / "report.html").open("w", encoding="utf-8", newline="\n") as stream:
+            stream.writelines(_html_parts(report, lang))
+        published = []
         try:
-            for name in content:
+            for name in names:
                 os.replace(stage / name, directory / name)
-                replaced.append(name)
+                published.append(name)
         except OSError:
-            for name in replaced:
+            for name in published:
                 backup = stage / (name + ".previous")
                 if backup.exists():
                     os.replace(backup, directory / name)

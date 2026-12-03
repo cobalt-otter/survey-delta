@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "questions": [
+    {
+      "question_id": "Q7",
+      "type": "single_choice",
+      "wording": "Do you agree?\n你同意吗？"
+    },
+    {
+      "question_id": "Q2",
+      "type": "text",
+      "wording": "Any comments?"
+    }
+  ],
+  "options": [
+    {
+      "question_id": "Q7",
+      "code": "01",
+      "label": "未作答"
+    },
+    {
+      "question_id": "Q7",
+      "code": "1",
+      "label": "同意"
+    },
+    {
+      "question_id": "Q7",
+      "code": "2",
+      "label": "Neither / 中立"
+    }
+  ]
+}

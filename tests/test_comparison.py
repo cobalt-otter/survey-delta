@@ -8,11 +8,15 @@ def question(type_="choice", wording="One?", options=()):
 
 
 class ComparisonTests(unittest.TestCase):
-    def test_explicit_ids_ignore_question_order(self):
+    def test_explicit_ids_align_reordered_questions_and_report_moves(self):
         one, two = question(), question(wording="Two?")
         report = compare({"Q1": one, "Q2": two}, {"Q2": two, "Q1": one})
         self.assertEqual(report["decision"], "direct_merge")
-        self.assertEqual(report["changes"], [])
+        self.assertEqual(
+            [(change["question_id"], change["kind"], change["before"], change["after"])
+             for change in report["changes"]],
+            [("Q1", "question_moved", 1, 2), ("Q2", "question_moved", 2, 1)],
+        )
 
     def test_no_matching_by_ordinal_or_wording(self):
         q = question()

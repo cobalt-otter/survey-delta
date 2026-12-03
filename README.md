@@ -1,64 +1,63 @@
-# SurveyDelta v0.1
+# SurveyDelta 1.0
 
-SurveyDelta 在本机对比两版 XLSX 问卷定义，按稳定的 `question_id` 对齐题目，按每道题自己的文本编码对齐选项。HTML 供人复核，JSON 和退出码供脚本使用。工具只生成差异报告，不改写工作簿，也不合并答卷。
+Compare two versions of a survey definition before migrating a codebook. SurveyDelta shows the question, the old and new values, and the reason to keep a change, review it, or block a direct merge. Every comparison includes the full ordered code table. All processing runs on your computer.
 
-## 安装与运行
+问卷改版时，同一个编码可能已换了含义。SurveyDelta 按明确的题目 ID 和文本编码对齐定义，报告改动并保留两版编码表。工具处理题目与选项定义，不读取答卷，不自动改码、合并或分析答卷。
 
-在 macOS 或 Linux 上使用 Python 3.9 及以上版本。在项目目录执行：
+## Start in a browser · 浏览器快速开始
+
+1. Download the [v1.0 browser ZIP](https://github.com/cobalt-otter/survey-delta/releases/download/v1.0.0/survey-delta-web-1.0.0.zip), extract the entire directory, and open `index.html`. From a source checkout, open [survey_delta/web/index.html](survey_delta/web/index.html). No Python or server is required. The app opens from disk and works offline.
+2. Choose English or 简体中文. Run the built-in demo, or select a baseline and candidate definition. For CSV files, put `questions.csv` and `options.csv` together in a ZIP. Use the mapping preview for nonnative headers.
+3. Compare, filter by severity or question, and inspect the before/after values and code table. Download the report you need.
+
+下载并完整解压浏览器版，双击 `index.html`，选「简体中文」。先试合成示例，观察 Q7 的编码 `1` 从「不同意」变为「同意」如何触发禁止直接合并。也可分别选择两版定义，预览 CSV 表头映射，按风险级别和题目 ID 查找待核对的内容。可下载 JSON、CSV 或可离线打开的 HTML 报告。
+
+## Command line · 命令行
+
+Use Python 3.9 or later. In a source checkout:
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install .
-.venv/bin/survey-delta compare examples/example-zh.xlsx examples/acceptance/option-reordered.xlsx --out reports/reorder
+. .venv/bin/activate
+python -m pip install .
+survey-delta validate examples/v1/before.xlsx
+survey-delta compare examples/v1/before.xlsx examples/v1/after.zip --out reports/demo
 ```
 
-在浏览器打开 `reports/reorder/report.html`，或读取 `reports/reorder/report.json`。这组输入仅调换 Q7 的显示顺序，退出码为 `0`。安装后也可使用 `python -m survey_delta compare`，参数相同。比较过程离线运行。
+On Windows PowerShell, create the environment with `py -3 -m venv .venv` and run `.\.venv\Scripts\python.exe -m pip install .`. Prefix the examples with `.\.venv\Scripts\python.exe -m survey_delta` in place of `survey-delta` to use it without activation. The demo comparison intentionally exits with **2**. Open `reports/demo/report.html` or read `report.json` and `report.csv` beside it.
 
-## 工作簿格式
-
-复制 [空白模板](examples/template.xlsx) 填写。参考 [中文合成样例](examples/example-zh.xlsx) 和 [英文合成样例](examples/example-en.xlsx)。每个文件只容纳以下两张定义表，第 1 行表头按给定顺序填写：
-
-| 工作表 | A | B | C |
-| --- | --- | --- | --- |
-| `Questions` | `question_id` | `type` | `wording` |
-| `Options` | `question_id` | `code` | `label` |
-
-所有字段都填写为文本。题型使用项目内稳定的文本名称，例如 `single_choice` 或 `text`。没有选项的题只填 Questions。Options 行序即展示顺序。输入编码前，先把 Excel 单元格设为「文本」。数值 `1` 即使格式化为 `00` 也会报错。文本 `01` 与文本 `1` 可以属于同一道题；比较保留大小写、前导零和空格。
-
-题目 ID 全表唯一，编码在同一题内唯一。重复 ID、重复或空编码、找不到题目的选项、非文本值、公式和表头不符都会报错，例如 `duplicate-code.xlsx: Options!B5: duplicate option code '1' for question_id 'Q7'`。全空行可跳过，新增的非空列会报错。工具先检查工作表清单，遇到多余工作表即停止。请只选择题目定义与选项编码文件，勿输入答卷。
-
-## 如何解读结果
-
-| 退出码 | JSON decision | 结论与触发条件 |
-| --- | --- | --- |
-| 0 | `direct_merge` | 可直接合并。定义一致，或只有新增题目、新增选项、已有选项重排。适用于按文本编码对齐定义的系统。 |
-| 1 | `manual_review` | 需人工确认。措辞发生任何文本变化均需核对，工具不判定语义等价。重复标签涉及多组换码时，报告列出候选编码供复核。 |
-| 2 | `blocked` | 禁止直接合并。删除题或选项、题型改变、同一编码的标签改变、相同标签明确换码。 |
-| 3 | 无有效结果 | 输入校验或文件读写失败。查看标准错误；输出目录若已有报告，它属于此前成功的比较。 |
-
-表中退出码适用于语法正确的 `compare` 命令。整份报告取最严格的结论，并保留每一条变更自己的判定。标签换码也可能产生对应的新增和删除条目；重排仅比较两版共有编码的相对顺序。工具不按题号位置、相似文字或不同语言之间的相似含义匹配。
-
-JSON 包含 `schema_version`、来源文件名 `sources`、整体 `decision` 和 `changes` 列表。每条变更有 `question_id`、`kind`、`decision`、`before`、`after`；选项变更可附带 `code` 或 `label`。HTML 展示相同的新旧值，离线可打开。成功重跑会更新指定目录中的这两份报告。
-
-## 验收
-
-以 `examples/example-zh.xlsx` 为旧版，将下表文件放到同一条命令的新版参数位置。固定输入都在 [examples/acceptance](examples/acceptance) 中。
-
-| 新版文件 | 预期证据 | 退出码 |
-| --- | --- | --- |
-| `unchanged.xlsx` | 无变更 | 0 |
-| `option-reordered.xlsx` | Q7 编码顺序由 1、2、3 变为 3、1、2 | 0 |
-| `q7-code-meaning-changed.xlsx` | Q7 编码 1 的标签从「不同意」变为「同意」 | 2 |
-| `duplicate-code.xlsx` | 重复编码定位到 Options!B5 | 3 |
-| `leading-zero.xlsx` | Q8 的两个文本编码 01、1 分别保留，次序颠倒 | 0 |
+在项目目录运行上面的命令即可校验输入和生成报告。Windows 可直接调用虚拟环境内的 Python。安装后比较可以断网运行；完全离线安装需要事先准备依赖包，见[分发说明](docs/DISTRIBUTION.md)。
 
 ```sh
-.venv/bin/python -m unittest discover -s tests -v
-.venv/bin/python scripts/generate_examples.py
+survey-delta template empty.xlsx --format xlsx
+survey-delta template empty.zip --format csv
+survey-delta template empty.json --format json
+survey-delta preview tests/golden/non-native-bom.zip
+survey-delta validate tests/golden/non-native-bom.zip --map tests/golden/csv-mapping.json
+survey-delta compare examples/v1/before.xlsx tests/golden/non-native-bom.zip \
+  --new-map tests/golden/csv-mapping.json --lang en --out reports/mapped
+survey-delta ui
+survey-delta ui --output offline-viewer
 ```
 
-第一条命令执行读取器、比较规则、输出及真实 CLI 测试。测试也涵盖只改标点时返回 `1`、同标签换码、题型改变、ID 替换和 HTML 转义。第二条命令可重新生成全部合成工作簿。GitHub Actions 的配置在 [.github/workflows/test.yml](.github/workflows/test.yml)。
+`ui` opens the installed local page. `ui --no-open` prints its location. `ui --output` copies all browser assets to a **new** directory. The v0.1 module invocation `python -m survey_delta compare OLD NEW --out DIR` remains available.
 
-## 许可
+## What the result means · 如何判读
 
-项目原创代码、文档与合成样例采用 [MIT License](LICENSE)。运行依赖的版权信息见 [第三方声明](THIRD_PARTY_NOTICES.md)。
+| Exit | Severity | Legacy JSON decision | Review rule |
+| --- | --- | --- | --- |
+| 0 | `compatible` 可直接合并 | `direct_merge` | Stable definitions, moves, option reordering, optional additions and new codes. Compatibility assumes consumers join on IDs and codes. |
+| 1 | `review` 需人工确认 | `manual_review` | Wording or punctuation changed, a requirement was relaxed, metadata changed, or labels are ambiguous. Confirm intent with the questionnaire owner. |
+| 2 | `unsafe` 禁止直接合并 | `blocked` | Deleted definitions or codes, changed types or scales, tightened requirements, reused codes with a different label, or a label that moved to a different code. |
+| 3 | Invalid input or output error | No new comparison | Read the file, table, row/column or JSON path in the error. A previously generated report still belongs to its earlier run. |
+
+The overall result uses the highest severity. A text-only change never establishes semantic equivalence. The before/after code table preserves `01` and `1` as two strings. A possible recode is evidence for human review. The application does not apply one.
+
+## Inputs, limits and verification
+
+- **Formats.** Native XLSX, UTF-8 CSV pairs and versioned JSON. Both languages can appear in one definition. The CLI also accepts a directory containing the two CSV tables. Use the versioned [JSON Schema](survey_delta/schema-v1.json) and the [format and migration guide](docs/FORMATS.md) for exact data types, limits and v0.1 compatibility.
+- **Bounded inputs.** Up to 8 MiB per input, 256 archive members, 32 MiB of expanded ZIP members, 16 MiB of decoded definition text, 10,000 questions, 50,000 choices, and 4,096 characters per text field. Only explicit IDs match. Legacy binary XLS, macros, password-protected files, answer exports, proprietary platform exports, and non-UTF-8 CSV are outside the supported formats.
+- **Browser support.** The UI requires a current desktop Chromium browser with Web Workers, Blob URLs and raw-deflate `DecompressionStream`. Use Chrome or Edge 120+ as the supported baseline. File-selection permissions, local-file handling and downloads can be restricted by managed browsers. On macOS, native Safari 27.2 was tested with the demo and a selected XLSX/CSV ZIP pair; its downloads were not separately tested. Firefox, mobile browsers, screen readers and native spreadsheet editor round-trips remain unverified.
+- **Tests.** Run `python -m unittest discover -s tests -v` for the CLI, format and parity fixtures. Browser test setup and clean-build steps are in [Contributing](CONTRIBUTING.md) and [Distribution](docs/DISTRIBUTION.md). The [benchmark](docs/PERFORMANCE.md) describes the measured environment and synthetic input sizes.
+
+[Architecture](docs/ARCHITECTURE.md) · [Changes](CHANGELOG.md) · [中文合成样例](examples/example-zh.xlsx) · [English synthetic workbook](examples/example-en.xlsx) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)

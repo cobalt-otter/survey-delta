@@ -1,0 +1,12 @@
+{
+  "questions": {
+    "question_id": "题号",
+    "type": "Kind",
+    "wording": "题目"
+  },
+  "options": {
+    "question_id": "ID",
+    "code": "值",
+    "label": "Label"
+  }
+}

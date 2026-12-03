@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; style-src 'self' file:; worker-src blob:; base-uri 'none'; form-action 'none'">
+  <title>SurveyDelta</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="imports.js"></script>
+  <script defer src="comparison.js"></script>
+  <script defer src="report.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main" data-i18n="skip">Skip to comparison</a>
+  <header class="site-header">
+    <div class="shell topbar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">Δ</span>SurveyDelta</div>
+      <div class="header-actions">
+        <p class="offline"><span aria-hidden="true"></span><span data-i18n="offline">Runs on your device</span></p>
+        <label class="screen-reader" for="language-select" data-i18n="language">Language</label>
+        <select id="language-select" class="language">
+          <option value="en">English</option>
+          <option value="zh-CN" lang="zh-CN">简体中文</option>
+        </select>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="shell">
+    <section class="intro" aria-labelledby="main-title">
+      <h1 id="main-title" data-i18n="mainTitle">Compare survey versions</h1>
+      <p data-i18n="intro">See what changed in your question definitions and option codes before you migrate.</p>
+    </section>
+
+    <div class="workspace">
+      <aside class="panel inputs" aria-labelledby="inputs-title">
+        <h2 id="inputs-title" data-i18n="inputs">Survey files</h2>
+        <p class="subtle formats" data-i18n="formats">XLSX, JSON or CSV bundle (.zip)</p>
+        <p id="file-help" class="screen-reader" data-i18n="definitions">Choose question definitions only.</p>
+
+        <div class="file-card">
+          <input type="file" id="before-file" class="file-input" accept=".xlsx,.json,.zip" aria-describedby="file-help before-name">
+          <label for="before-file" class="file-label">
+            <span class="file-name" data-i18n="beforeSchema">Before schema</span>
+            <span class="file-value" id="before-name" data-i18n="choose">Choose a file</span>
+            <span class="file-icon" aria-hidden="true">+</span>
+          </label>
+          <button id="before-mapping" class="text-button mapping-button" type="button" hidden data-i18n="mapHeaders">Map CSV headers</button>
+        </div>
+
+        <div class="file-card">
+          <input type="file" id="after-file" class="file-input" accept=".xlsx,.json,.zip" aria-describedby="file-help after-name">
+          <label for="after-file" class="file-label">
+            <span class="file-name" data-i18n="afterSchema">After schema</span>
+            <span class="file-value" id="after-name" data-i18n="choose">Choose a file</span>
+            <span class="file-icon" aria-hidden="true">+</span>
+          </label>
+          <button id="after-mapping" class="text-button mapping-button" type="button" hidden data-i18n="mapHeaders">Map CSV headers</button>
+        </div>
+
+        <div id="mapping-panel" class="mapping" hidden>
+          <h3 id="mapping-title" tabindex="-1" data-i18n="mapHeaders">Map CSV headers</h3>
+          <p class="subtle" data-i18n="mappingHelp">Match each schema field to a source column. Select a column for each required field.</p>
+          <form id="mapping-form">
+            <div id="mapping-fields"></div>
+            <div class="mapping-actions">
+              <button class="button" type="submit" id="apply-mapping" data-i18n="applyMapping">Apply mapping</button>
+              <button class="text-button" type="button" id="clear-mapping" data-i18n="nativeHeaders">Use native headers</button>
+            </div>
+          </form>
+        </div>
+
+        <button id="compare-button" class="button primary compare" type="button" disabled data-i18n="compare">Compare schemas</button>
+        <div id="task" class="task" hidden>
+          <progress id="progress" aria-labelledby="status"></progress>
+          <button id="cancel-button" class="text-button" type="button" data-i18n="cancel">Cancel</button>
+        </div>
+        <p id="status" class="operation-status" role="status" aria-live="polite"></p>
+        <p id="error" class="error" role="alert" hidden></p>
+
+        <div class="demo">
+          <h3 data-i18n="example">Synthetic example</h3>
+          <p class="subtle" data-i18n="demoDescription">Explore mixed Chinese and English labels, leading-zero codes, and a code whose meaning changes.</p>
+          <button id="demo-button" class="button secondary" type="button" data-i18n="tryDemo">Try the example</button>
+          <div class="example-files">
+            <button id="demo-before" type="button" class="text-button" data-i18n="demoBefore">Before JSON</button>
+            <button id="demo-after" type="button" class="text-button" data-i18n="demoAfter">After JSON</button>
+          </div>
+        </div>
+      </aside>
+
+      <section class="panel results" aria-labelledby="results-title">
+        <div class="results-header">
+          <h2 id="results-title" tabindex="-1" data-i18n="reviewHeading">Comparison</h2>
+          <div id="downloads" class="downloads" role="group" aria-label="Download report" hidden>
+            <span class="download-label" data-i18n="downloadReport">Download report</span>
+            <button id="download-json" class="button small" type="button">JSON</button>
+            <button id="download-csv" class="button small" type="button">CSV</button>
+            <button id="download-html" class="button small" type="button">HTML</button>
+          </div>
+        </div>
+        <div id="empty" class="empty">
+          <div class="empty-symbol" aria-hidden="true"><span></span><span></span></div>
+          <h3 data-i18n="emptyTitle">Choose two survey versions</h3>
+          <p data-i18n="emptyText">Compare your files or try the synthetic example.</p>
+        </div>
+
+        <div id="result-content" hidden>
+          <div id="result-status" class="result-summary" data-status="">
+            <span id="summary-mark" class="decision-mark" aria-hidden="true"></span>
+            <div>
+              <h3 id="result-decision"></h3>
+              <p id="result-explanation"></p>
+            </div>
+          </div>
+          <div id="severity-counts" class="severity-counts" role="group" aria-label="Filter by severity">
+            <button class="count" type="button" data-severity="compatible" aria-pressed="false">
+              <strong id="count-compatible">0</strong><span data-i18n="compatible">Compatible</span>
+            </button>
+            <button class="count" type="button" data-severity="review" aria-pressed="false">
+              <strong id="count-review">0</strong><span data-i18n="review">Needs review</span>
+            </button>
+            <button class="count" type="button" data-severity="unsafe" aria-pressed="false">
+              <strong id="count-unsafe">0</strong><span data-i18n="unsafe">Unsafe</span>
+            </button>
+          </div>
+
+          <div class="review-tools">
+            <div class="views" role="group" aria-label="Report view">
+              <button type="button" id="show-changes" class="view-button" aria-pressed="true" aria-controls="changes" data-i18n="changes">Changes</button>
+              <button type="button" id="show-code-table" class="view-button" aria-pressed="false" aria-controls="code-table" data-i18n="codeTable">Code table</button>
+            </div>
+
+            <div class="filters">
+              <label class="filter search" for="search-filter"><span data-i18n="search">Search</span>
+                <input type="search" id="search-filter" placeholder="Question ID, wording, code…">
+              </label>
+              <label class="filter" for="severity-filter"><span data-i18n="severity">Severity</span>
+                <select id="severity-filter">
+                  <option value="all" data-i18n="all">All severities</option>
+                  <option value="compatible" data-i18n="compatible">Compatible</option>
+                  <option value="review" data-i18n="review">Needs review</option>
+                  <option value="unsafe" data-i18n="unsafe">Unsafe</option>
+                </select>
+              </label>
+              <form id="jump-form" class="jump">
+                <label class="filter" for="jump-id"><span data-i18n="jump">Jump to question</span>
+                  <input type="text" id="jump-id" placeholder="e.g. Q7" list="question-ids" autocomplete="off">
+                </label>
+                <button type="submit" id="jump-button" class="button" data-i18n="go">Go</button>
+                <datalist id="question-ids"></datalist>
+              </form>
+            </div>
+            <p id="jump-feedback" class="jump-feedback" role="status" hidden></p>
+          </div>
+
+          <p id="code-note" class="code-note" hidden data-i18n="codeNote">Review exact before-and-after codes. Confirm any recoding with the survey owner.</p>
+          <p id="list-status" class="list-status" role="status" aria-live="polite"></p>
+          <div id="changes" class="change-list"></div>
+          <div id="code-table" class="change-list" hidden></div>
+
+          <div id="pagination" class="pagination" hidden>
+            <button id="previous-page" class="button" type="button" data-i18n="previous">Previous</button>
+            <span id="page-number"></span>
+            <button id="next-page" class="button" type="button" data-i18n="next">Next</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footer">
+      <p data-i18n="footer">Choose question definitions and option code tables only. Files stay in this browser.</p>
+    </footer>
+    <noscript><p class="error">Enable JavaScript to compare survey schemas. 请启用 JavaScript 以对比问卷定义。</p></noscript>
+  </main>
+</body>
+</html>
