@@ -137,9 +137,17 @@ def _output_lock(directory):
             os.close(fd)
 
 
-def write_reports(directory, report, lang="zh-CN"):
+def write_reports(directory, report, lang="zh-CN", *, inputs=()):
     """Stage all views and restore prior regular files on a failed replacement."""
     directory = Path(directory)
+    # CSV inputs accept exactly two files. Even mkdir would invalidate the bundle.
+    for source in inputs:
+        if source.is_dir():
+            parent = directory.absolute()
+            while not parent.exists() and parent != parent.parent:
+                parent = parent.parent
+            if parent.samefile(source):
+                raise OSError("Choose an --out directory outside the input CSV bundle.")
     directory.mkdir(parents=True, exist_ok=True)
     names = ("report.json", "report.csv", "report.html")
     with _output_lock(directory), TemporaryDirectory(dir=directory) as temp:
@@ -149,6 +157,8 @@ def write_reports(directory, report, lang="zh-CN"):
             if target.is_symlink() or (target.exists() and not target.is_file()):
                 raise OSError(f"{name}: expected a regular output file")
             if target.exists():
+                if any(target.samefile(source) for source in inputs):
+                    raise OSError(f"{name}: would overwrite an input file. Choose a different --out directory.")
                 copyfile(target, stage / (name + ".previous"))
         with (stage / "report.json").open("w", encoding="utf-8", newline="\n") as stream:
             json.dump(report, stream, ensure_ascii=False, indent=2, allow_nan=False)

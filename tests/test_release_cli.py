@@ -57,6 +57,46 @@ class ReleaseCommands(unittest.TestCase):
         self.assertEqual(self.cli("template", target, "--format", "json").returncode, 3)
         self.assertEqual(target.read_text(encoding="utf-8"), "keep")
 
+    def test_compare_preserves_definition_and_mapping_at_report_paths(self):
+        definition = b'{"schema_version":1,"questions":[],"options":[]}'
+        mapping = (ROOT / "tests/golden/csv-mapping.json").read_bytes()
+        bundle = ROOT / "tests/golden/non-native-bom.zip"
+        definition_path = self.out / "definitions/report.json"
+        mapping_path = self.out / "headers/report.csv"
+        for source, data, args in (
+            (definition_path, definition, [definition_path, definition_path]),
+            (mapping_path, mapping, [bundle, bundle, "--old-map", mapping_path, "--new-map", mapping_path]),
+        ):
+            with self.subTest(name=source.name):
+                directory = source.parent
+                directory.mkdir()
+                source.write_bytes(data)
+                result = self.cli("compare", *args, "--out", directory)
+                self.assertEqual(source.read_bytes(), data)
+                self.assertEqual(result.returncode, 3, result.stderr)
+                self.assertIn(source.name, result.stderr)
+                self.assertIn("--out", result.stderr)
+                self.assertEqual(list(directory.iterdir()), [source])
+
+    def test_compare_keeps_csv_input_directories_reusable(self):
+        tables = {"questions.csv": b"question_id,type,wording\nQ1,text,Name\n",
+                  "options.csv": b"question_id,code,label\n"}
+        old, new = self.out / "old", self.out / "new"
+        for source in (old, new):
+            source.mkdir()
+            for name, data in tables.items():
+                (source / name).write_bytes(data)
+        other = self.out / "other.json"
+        other.write_bytes(b'{"schema_version":1,"questions":[],"options":[]}')
+        for source, target, pair in ((old, old, (old, other)),
+                                     (new, new / "nested" / "reports", (other, new))):
+            with self.subTest(output=target):
+                result = self.cli("compare", *pair, "--out", target)
+                self.assertEqual(result.returncode, 3, result.stdout)
+                self.assertIn("--out", result.stderr)
+                self.assertEqual({p.name: p.read_bytes() for p in source.iterdir()}, tables)
+                self.assertEqual(self.cli("validate", source).returncode, 0)
+
     def test_offline_ui_exports_entry_and_dependencies(self):
         export = self.out / "viewer"
         result = self.cli("ui", "--output", export)
