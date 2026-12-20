@@ -11,6 +11,6 @@ The example questions and option labels were written for this project. The workb
 
 ## Browser and development tooling
 
-The browser bundle uses original SurveyDelta JavaScript, HTML and CSS, standard browser APIs and installed system fonts. It includes no external application library or bundled font. The standalone ZIP includes the project's MIT license and this notice.
+The browser bundle uses original SurveyDelta JavaScript, HTML and CSS, standard browser APIs and installed system fonts. It includes no external application library or bundled font. Previously released standalone ZIPs retain the license and notices shipped with them.
 
 The browser test environment separately installs Playwright (Apache-2.0), pyee (MIT), greenlet (MIT and Python-2.0) and typing-extensions (PSF-2.0). Their wheels include their own license notices. The Playwright driver and browser binaries belong to the test environment and are not included in the release archives.

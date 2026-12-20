@@ -60,4 +60,6 @@ The overall result uses the highest severity. A text-only change never establish
 - **Browser support.** The UI requires a current desktop Chromium browser with Web Workers, Blob URLs and raw-deflate `DecompressionStream`. Use Chrome or Edge 120+ as the supported baseline. File-selection permissions, local-file handling and downloads can be restricted by managed browsers. On macOS, native Safari 27.2 was tested with the demo and a selected XLSX/CSV ZIP pair; its downloads were not separately tested. Firefox, mobile browsers, screen readers and native spreadsheet editor round-trips remain unverified.
 - **Tests.** Run `python -m unittest discover -s tests -v` for the CLI, format and parity fixtures. Browser test setup and clean-build steps are in [Contributing](CONTRIBUTING.md) and [Distribution](docs/DISTRIBUTION.md). The [benchmark](docs/PERFORMANCE.md) describes the measured environment and synthetic input sizes.
 
-[Architecture](docs/ARCHITECTURE.md) · [Changes](CHANGELOG.md) · [中文合成样例](examples/example-zh.xlsx) · [English synthetic workbook](examples/example-en.xlsx) · [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[Architecture](docs/ARCHITECTURE.md) · [Changes](CHANGELOG.md) · [中文合成样例](examples/example-zh.xlsx) · [English synthetic workbook](examples/example-en.xlsx) · [MITNC-1.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+本分支中本项目有权授权的原创材料使用 [MITNC-1.0](LICENSE)。已发布的旧版、第三方组件和单独标注许可的快照，均保留各自的原许可。

@@ -7,7 +7,7 @@ name = "survey-delta"
 version = "1.0.0"
 description = "Offline comparison and migration review for survey definitions"
 readme = "README.md"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 requires-python = ">=3.9"
 dependencies = ["openpyxl==3.1.5"]
