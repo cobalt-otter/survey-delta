@@ -78,13 +78,15 @@ def _run(args):
         return 0
 
     from .comparison import compare
-    from .reports import VERDICTS, write_markdown, write_reports
+    from .reports import VERDICTS, preflight_markdown, write_markdown, write_reports
 
     old = load_definition(args.old, load_mapping(args.old_map) if args.old_map else None)
     new = load_definition(args.new, load_mapping(args.new_map) if args.new_map else None)
     report = compare(old, new)
     report["sources"] = {"old": args.old.name, "new": args.new.name}
     inputs = [path for path in (args.old, args.new, args.old_map, args.new_map) if path is not None]
+    if args.markdown is not None:
+        preflight_markdown(args.markdown, inputs)
     write_reports(args.out, report, args.lang, inputs=inputs)
     if args.markdown is not None:
         write_markdown(args.markdown, report, args.lang, inputs=inputs)

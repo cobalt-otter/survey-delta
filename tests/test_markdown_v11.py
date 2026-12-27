@@ -96,6 +96,27 @@ class MarkdownV11Tests(unittest.TestCase):
         self.assertEqual(again.returncode, 3)
         self.assertIn("output already exists", again.stderr)
 
+    def test_rejected_markdown_target_does_not_touch_existing_reports(self):
+        before = ROOT / "examples/example-zh.xlsx"
+        after = ROOT / "examples/acceptance/option-reordered.xlsx"
+        out = self.root / "reports-clean"
+        md = self.root / "existing.md"
+        md.write_text("keep me", encoding="utf-8")
+        first = subprocess.run(
+            [sys.executable, "-B", "-m", "survey_delta", "compare", str(before), str(after), "--out", str(out)],
+            cwd=ROOT, capture_output=True, encoding="utf-8", timeout=30,
+        )
+        self.assertEqual(first.returncode, 0, first.stderr)
+        prior = {p.name: p.read_bytes() for p in out.iterdir()}
+        second = subprocess.run(
+            [sys.executable, "-B", "-m", "survey_delta", "compare", str(before), str(after),
+             "--out", str(out), "--markdown", str(md)],
+            cwd=ROOT, capture_output=True, encoding="utf-8", timeout=30,
+        )
+        self.assertEqual(second.returncode, 3)
+        self.assertEqual(prior, {p.name: p.read_bytes() for p in out.iterdir()})
+        self.assertEqual(md.read_text(encoding="utf-8"), "keep me")
+
     def test_write_markdown_refuses_symlink(self):
         target = self.root / "target.md"
         target.write_text("keep", encoding="utf-8")

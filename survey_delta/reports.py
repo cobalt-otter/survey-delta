@@ -162,8 +162,7 @@ def render_markdown(report, lang="zh-CN"):
     return "\n".join(lines) + "\n"
 
 
-def write_markdown(path, report, lang="zh-CN", *, inputs=()):
-    """Write a new Markdown summary without overwriting any existing file."""
+def preflight_markdown(path, inputs=()):
     target = Path(path)
     if target.is_symlink() or target.exists():
         raise OSError(f"{target.name}: output already exists")
@@ -175,6 +174,12 @@ def write_markdown(path, report, lang="zh-CN", *, inputs=()):
             source.resolve().samefile(p) for p in (resolved.parent, *resolved.parents)
         )):
             raise OSError(f"{target.name}: would overlap an input file or CSV bundle")
+
+
+def write_markdown(path, report, lang="zh-CN", *, inputs=()):
+    """Write a new Markdown summary without overwriting any existing file."""
+    target = Path(path)
+    preflight_markdown(target, inputs)
     content = render_markdown(report, lang)
     created = False
     try:
@@ -229,8 +234,8 @@ def write_reports(directory, report, lang="zh-CN", *, inputs=()):
                 raise OSError("Choose an --out directory outside the input CSV bundle.")
     directory.mkdir(parents=True, exist_ok=True)
     names = ("report.json", "report.csv", "report.html")
-    with _output_lock(directory), TemporaryDirectory(dir=directory) as temp:
-        stage = Path(temp)
+
+    def check_targets():
         for name in names:
             target = directory / name
             if target.is_symlink() or (target.exists() and not target.is_file()):
@@ -238,6 +243,16 @@ def write_reports(directory, report, lang="zh-CN", *, inputs=()):
             if target.exists():
                 if any(target.samefile(source) for source in inputs):
                     raise OSError(f"{name}: would overwrite an input file. Choose a different --out directory.")
+
+    # Validate before taking the directory lock so rejected comparisons do not
+    # leave a persistent .survey-delta.lock beside input files on Windows.
+    check_targets()
+    with _output_lock(directory), TemporaryDirectory(dir=directory) as temp:
+        stage = Path(temp)
+        check_targets()
+        for name in names:
+            target = directory / name
+            if target.exists():
                 copyfile(target, stage / (name + ".previous"))
         with (stage / "report.json").open("w", encoding="utf-8", newline="\n") as stream:
             json.dump(report, stream, ensure_ascii=False, indent=2, allow_nan=False)
