@@ -26,6 +26,8 @@ survey-delta compare examples/v1/before.xlsx examples/v1/after.zip --out reports
 
 On Windows PowerShell, create the environment with `py -3 -m venv .venv` and run `.\.venv\Scripts\python.exe -m pip install .`. Prefix the examples with `.\.venv\Scripts\python.exe -m survey_delta` in place of `survey-delta` to use it without activation. The demo comparison intentionally exits with **2**. Open `reports/demo/report.html` or read `report.json` and `report.csv` beside it.
 
+Pass `--markdown /path/to/new-review.md` to `survey-delta compare` to also write a Markdown change table for pull requests or issue comments. It never overwrites an existing file or symlink, and does not change the command's stdout or exit code. / 给 `compare` 加 `--markdown 新文件.md` 可同时生成适合粘贴到 PR 的 Markdown 变更表，不覆盖已有文件，也不改变原有退出码和 stdout 输出。
+
 在项目目录运行上面的命令即可校验输入和生成报告。Windows 可直接调用虚拟环境内的 Python。安装后比较可以断网运行；完全离线安装需要事先准备依赖包，见[分发说明](docs/DISTRIBUTION.md)。
 
 ```sh

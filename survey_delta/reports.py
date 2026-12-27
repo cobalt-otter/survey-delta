@@ -111,6 +111,85 @@ def render_html(report, lang="zh-CN"):
     return "".join(_html_parts(report, lang))
 
 
+def render_markdown(report, lang="zh-CN"):
+    """Render a standalone Markdown review summary with escaped table cells."""
+    zh = lang == "zh-CN"
+    labels = VERDICTS if zh else EN_VERDICTS
+    verdict = report["decision"]
+    changes = report["changes"]
+
+    def md_cell(value):
+        if value is None:
+            text = "—"
+        elif isinstance(value, str):
+            text = value
+        else:
+            text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+        text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        text = text.replace("\\", "\\\\").replace("`", "\\`").replace("|", "\\|")
+        return text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>")
+
+    title = "问卷定义对比" if zh else "Survey definition comparison"
+    lines = [
+        f"# {title}", "",
+        f"- {'旧版' if zh else 'Before'}: {md_cell(report.get('sources', {}).get('old', ''))}",
+        f"- {'新版' if zh else 'After'}: {md_cell(report.get('sources', {}).get('new', ''))}",
+        f"- {'整体结论' if zh else 'Overall result'}: {labels[verdict]} (`{verdict}`)",
+        f"- {'变更数量' if zh else 'Changes'}: {len(changes)}", "",
+    ]
+    explanation = report.get("explanation", "")
+    if explanation:
+        lines.extend([md_cell(explanation), ""])
+    if changes:
+        headers = ("题目 ID", "类型", "严重度", "编码", "标签", "旧值", "新值") if zh else (
+            "Question ID", "Kind", "Severity", "Code", "Label", "Before", "After"
+        )
+        lines.append("| " + " | ".join(headers) + " |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for item in changes:
+            row = (
+                md_cell(item.get("question_id", "")),
+                md_cell(KINDS.get(item.get("kind"), item.get("kind", "")) if zh else item.get("kind", "")),
+                md_cell(labels.get(item.get("decision"), item.get("severity", ""))),
+                md_cell(item.get("code")) if "code" in item else "—",
+                md_cell(item.get("label")) if "label" in item else "—",
+                md_cell(item.get("before")),
+                md_cell(item.get("after")),
+            )
+            lines.append("| " + " | ".join(row) + " |")
+    else:
+        lines.append("两版定义一致。" if zh else "The two definitions match.")
+    return "\n".join(lines) + "\n"
+
+
+def write_markdown(path, report, lang="zh-CN", *, inputs=()):
+    """Write a new Markdown summary without overwriting any existing file."""
+    target = Path(path)
+    if target.is_symlink() or target.exists():
+        raise OSError(f"{target.name}: output already exists")
+    if not target.parent.is_dir():
+        raise OSError(f"{target.parent}: parent directory does not exist")
+    resolved = target.resolve()
+    for source in inputs:
+        if resolved == source.resolve() or (source.is_dir() and any(
+            source.resolve().samefile(p) for p in (resolved.parent, *resolved.parents)
+        )):
+            raise OSError(f"{target.name}: would overlap an input file or CSV bundle")
+    content = render_markdown(report, lang)
+    created = False
+    try:
+        with target.open("x", encoding="utf-8", newline="\n") as stream:
+            created = True
+            stream.write(content)
+    except BaseException:
+        if created:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        raise
+
+
 @contextmanager
 def _output_lock(directory):
     if os.name == "nt":
