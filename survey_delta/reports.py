@@ -58,7 +58,7 @@ def _write_csv(stream, report):
                                  _json(opt["code"]), _json(opt["label"]), "null", "null"))
 
 
-def _html_parts(report, lang):
+def _html_parts(report, lang, include_code_table=True):
     zh = lang == "zh-CN"
     labels = VERDICTS if zh else EN_VERDICTS
     title = "题目定义对比" if zh else "Survey definition comparison"
@@ -90,6 +90,10 @@ def _html_parts(report, lang):
                f'<dl><div><dt>{before}</dt><dd><pre>{_display(item["before"])}</pre></dd></div>'
                f'<div><dt>{after}</dt><dd><pre>{_display(item["after"])}</pre></dd></div></dl></article>')
     yield '<h2>' + ("编码对照" if zh else "Code tables") + '</h2>'
+    if not include_code_table:
+        yield '<p>' + ("代码对照表已省略（JSON/CSV 仍保留完整编码表）。" if zh else
+                       "Code tables omitted from HTML (still present in JSON and CSV).") + '</p></main></html>\n'
+        return
     any_codes = False
     for table in report.get("code_table", []):
         if not (table["before"] or table["after"]):
@@ -107,8 +111,8 @@ def _html_parts(report, lang):
     yield '</main></html>\n'
 
 
-def render_html(report, lang="zh-CN"):
-    return "".join(_html_parts(report, lang))
+def render_html(report, lang="zh-CN", include_code_table=True):
+    return "".join(_html_parts(report, lang, include_code_table))
 
 
 def render_markdown(report, lang="zh-CN"):
@@ -221,7 +225,7 @@ def _output_lock(directory):
             os.close(fd)
 
 
-def write_reports(directory, report, lang="zh-CN", *, inputs=()):
+def write_reports(directory, report, lang="zh-CN", *, inputs=(), include_code_table=True):
     """Stage all views and restore prior regular files on a failed replacement."""
     directory = Path(directory)
     # CSV inputs accept exactly two files. Even mkdir would invalidate the bundle.
@@ -260,7 +264,7 @@ def write_reports(directory, report, lang="zh-CN", *, inputs=()):
         with (stage / "report.csv").open("w", encoding="utf-8-sig", newline="") as stream:
             _write_csv(stream, report)
         with (stage / "report.html").open("w", encoding="utf-8", newline="\n") as stream:
-            stream.writelines(_html_parts(report, lang))
+            stream.writelines(_html_parts(report, lang, include_code_table))
         published = []
         try:
             for name in names:

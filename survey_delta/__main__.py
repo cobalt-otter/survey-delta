@@ -24,6 +24,8 @@ def _parser():
     diff.add_argument("--old-map", type=Path, help="baseline CSV header mapping JSON")
     diff.add_argument("--new-map", type=Path, help="candidate CSV header mapping JSON")
     diff.add_argument("--lang", choices=("zh-CN", "en"), default="zh-CN", help="HTML report language")
+    diff.add_argument("--no-code-table", action="store_true",
+                      help="omit code table details from HTML only (JSON/CSV keep full tables)")
     diff.add_argument("--markdown", type=Path, metavar="FILE",
                       help="also write a new Markdown change summary (never overwrites an existing file)")
     valid = commands.add_parser("validate", help="Validate one definition / 校验定义")
@@ -87,7 +89,8 @@ def _run(args):
     inputs = [path for path in (args.old, args.new, args.old_map, args.new_map) if path is not None]
     if args.markdown is not None:
         preflight_markdown(args.markdown, inputs)
-    write_reports(args.out, report, args.lang, inputs=inputs)
+    write_reports(args.out, report, args.lang, inputs=inputs,
+                  include_code_table=not args.no_code_table)
     if args.markdown is not None:
         write_markdown(args.markdown, report, args.lang, inputs=inputs)
     decision = report["decision"]
