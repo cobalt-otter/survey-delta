@@ -58,7 +58,7 @@ def _write_csv(stream, report):
                                  _json(opt["code"]), _json(opt["label"]), "null", "null"))
 
 
-def _html_parts(report, lang):
+def _html_parts(report, lang, include_code_table=True):
     zh = lang == "zh-CN"
     labels = VERDICTS if zh else EN_VERDICTS
     title = "题目定义对比" if zh else "Survey definition comparison"
@@ -90,6 +90,10 @@ def _html_parts(report, lang):
                f'<dl><div><dt>{before}</dt><dd><pre>{_display(item["before"])}</pre></dd></div>'
                f'<div><dt>{after}</dt><dd><pre>{_display(item["after"])}</pre></dd></div></dl></article>')
     yield '<h2>' + ("编码对照" if zh else "Code tables") + '</h2>'
+    if not include_code_table:
+        yield '<p>' + ("代码对照表已省略（JSON/CSV 仍保留完整编码表）。" if zh else
+                       "Code tables omitted from HTML (still present in JSON and CSV).") + '</p></main></html>\n'
+        return
     any_codes = False
     for table in report.get("code_table", []):
         if not (table["before"] or table["after"]):
@@ -107,8 +111,92 @@ def _html_parts(report, lang):
     yield '</main></html>\n'
 
 
-def render_html(report, lang="zh-CN"):
-    return "".join(_html_parts(report, lang))
+def render_html(report, lang="zh-CN", include_code_table=True):
+    return "".join(_html_parts(report, lang, include_code_table))
+
+
+def render_markdown(report, lang="zh-CN"):
+    """Render a standalone Markdown review summary with escaped table cells."""
+    zh = lang == "zh-CN"
+    labels = VERDICTS if zh else EN_VERDICTS
+    verdict = report["decision"]
+    changes = report["changes"]
+
+    def md_cell(value):
+        if value is None:
+            text = "—"
+        elif isinstance(value, str):
+            text = value
+        else:
+            text = json.dumps(value, ensure_ascii=False, sort_keys=True)
+        text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        text = text.replace("\\", "\\\\").replace("`", "\\`").replace("|", "\\|")
+        return text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "<br>")
+
+    title = "问卷定义对比" if zh else "Survey definition comparison"
+    lines = [
+        f"# {title}", "",
+        f"- {'旧版' if zh else 'Before'}: {md_cell(report.get('sources', {}).get('old', ''))}",
+        f"- {'新版' if zh else 'After'}: {md_cell(report.get('sources', {}).get('new', ''))}",
+        f"- {'整体结论' if zh else 'Overall result'}: {labels[verdict]} (`{verdict}`)",
+        f"- {'变更数量' if zh else 'Changes'}: {len(changes)}", "",
+    ]
+    explanation = report.get("explanation", "")
+    if explanation:
+        lines.extend([md_cell(explanation), ""])
+    if changes:
+        headers = ("题目 ID", "类型", "严重度", "编码", "标签", "旧值", "新值") if zh else (
+            "Question ID", "Kind", "Severity", "Code", "Label", "Before", "After"
+        )
+        lines.append("| " + " | ".join(headers) + " |")
+        lines.append("| --- | --- | --- | --- | --- | --- | --- |")
+        for item in changes:
+            row = (
+                md_cell(item.get("question_id", "")),
+                md_cell(KINDS.get(item.get("kind"), item.get("kind", "")) if zh else item.get("kind", "")),
+                md_cell(labels.get(item.get("decision"), item.get("severity", ""))),
+                md_cell(item.get("code")) if "code" in item else "—",
+                md_cell(item.get("label")) if "label" in item else "—",
+                md_cell(item.get("before")),
+                md_cell(item.get("after")),
+            )
+            lines.append("| " + " | ".join(row) + " |")
+    else:
+        lines.append("两版定义一致。" if zh else "The two definitions match.")
+    return "\n".join(lines) + "\n"
+
+
+def preflight_markdown(path, inputs=()):
+    target = Path(path)
+    if target.is_symlink() or target.exists():
+        raise OSError(f"{target.name}: output already exists")
+    if not target.parent.is_dir():
+        raise OSError(f"{target.parent}: parent directory does not exist")
+    resolved = target.resolve()
+    for source in inputs:
+        if resolved == source.resolve() or (source.is_dir() and any(
+            source.resolve().samefile(p) for p in (resolved.parent, *resolved.parents)
+        )):
+            raise OSError(f"{target.name}: would overlap an input file or CSV bundle")
+
+
+def write_markdown(path, report, lang="zh-CN", *, inputs=()):
+    """Write a new Markdown summary without overwriting any existing file."""
+    target = Path(path)
+    preflight_markdown(target, inputs)
+    content = render_markdown(report, lang)
+    created = False
+    try:
+        with target.open("x", encoding="utf-8", newline="\n") as stream:
+            created = True
+            stream.write(content)
+    except BaseException:
+        if created:
+            try:
+                target.unlink()
+            except OSError:
+                pass
+        raise
 
 
 @contextmanager
@@ -137,7 +225,7 @@ def _output_lock(directory):
             os.close(fd)
 
 
-def write_reports(directory, report, lang="zh-CN", *, inputs=()):
+def write_reports(directory, report, lang="zh-CN", *, inputs=(), include_code_table=True):
     """Stage all views and restore prior regular files on a failed replacement."""
     directory = Path(directory)
     # CSV inputs accept exactly two files. Even mkdir would invalidate the bundle.
@@ -150,8 +238,8 @@ def write_reports(directory, report, lang="zh-CN", *, inputs=()):
                 raise OSError("Choose an --out directory outside the input CSV bundle.")
     directory.mkdir(parents=True, exist_ok=True)
     names = ("report.json", "report.csv", "report.html")
-    with _output_lock(directory), TemporaryDirectory(dir=directory) as temp:
-        stage = Path(temp)
+
+    def check_targets():
         for name in names:
             target = directory / name
             if target.is_symlink() or (target.exists() and not target.is_file()):
@@ -159,6 +247,16 @@ def write_reports(directory, report, lang="zh-CN", *, inputs=()):
             if target.exists():
                 if any(target.samefile(source) for source in inputs):
                     raise OSError(f"{name}: would overwrite an input file. Choose a different --out directory.")
+
+    # Validate before taking the directory lock so rejected comparisons do not
+    # leave a persistent .survey-delta.lock beside input files on Windows.
+    check_targets()
+    with _output_lock(directory), TemporaryDirectory(dir=directory) as temp:
+        stage = Path(temp)
+        check_targets()
+        for name in names:
+            target = directory / name
+            if target.exists():
                 copyfile(target, stage / (name + ".previous"))
         with (stage / "report.json").open("w", encoding="utf-8", newline="\n") as stream:
             json.dump(report, stream, ensure_ascii=False, indent=2, allow_nan=False)
@@ -166,7 +264,7 @@ def write_reports(directory, report, lang="zh-CN", *, inputs=()):
         with (stage / "report.csv").open("w", encoding="utf-8-sig", newline="") as stream:
             _write_csv(stream, report)
         with (stage / "report.html").open("w", encoding="utf-8", newline="\n") as stream:
-            stream.writelines(_html_parts(report, lang))
+            stream.writelines(_html_parts(report, lang, include_code_table))
         published = []
         try:
             for name in names:

@@ -84,8 +84,9 @@ def _codes_by_label(options):
 
 def _label_changes(qid, old, new):
     old_labels, new_labels = _codes_by_label(old), _codes_by_label(new)
-    # Exact label equality suggests a review item. The report leaves mappings to the reviewer.
-    for label in old_labels | new_labels:
+    # Stable insertion order matches the browser's Set([...oldKeys, ...newKeys])
+    # and avoids PYTHONHASHSEED-dependent report ordering.
+    for label in dict.fromkeys((*old_labels, *new_labels)):
         old_codes, new_codes = old_labels.get(label, []), new_labels.get(label, [])
         lost = any(new.get(code) != label for code in old_codes)
         gained = any(old.get(code) != label for code in new_codes)

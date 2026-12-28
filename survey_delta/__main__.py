@@ -24,6 +24,10 @@ def _parser():
     diff.add_argument("--old-map", type=Path, help="baseline CSV header mapping JSON")
     diff.add_argument("--new-map", type=Path, help="candidate CSV header mapping JSON")
     diff.add_argument("--lang", choices=("zh-CN", "en"), default="zh-CN", help="HTML report language")
+    diff.add_argument("--no-code-table", action="store_true",
+                      help="omit code table details from HTML only (JSON/CSV keep full tables)")
+    diff.add_argument("--markdown", type=Path, metavar="FILE",
+                      help="also write a new Markdown change summary (never overwrites an existing file)")
     valid = commands.add_parser("validate", help="Validate one definition / 校验定义")
     valid.add_argument("input", type=Path)
     valid.add_argument("--map", type=Path, dest="mapping", help="CSV header mapping JSON")
@@ -76,14 +80,19 @@ def _run(args):
         return 0
 
     from .comparison import compare
-    from .reports import VERDICTS, write_reports
+    from .reports import VERDICTS, preflight_markdown, write_markdown, write_reports
 
     old = load_definition(args.old, load_mapping(args.old_map) if args.old_map else None)
     new = load_definition(args.new, load_mapping(args.new_map) if args.new_map else None)
     report = compare(old, new)
     report["sources"] = {"old": args.old.name, "new": args.new.name}
     inputs = [path for path in (args.old, args.new, args.old_map, args.new_map) if path is not None]
-    write_reports(args.out, report, args.lang, inputs=inputs)
+    if args.markdown is not None:
+        preflight_markdown(args.markdown, inputs)
+    write_reports(args.out, report, args.lang, inputs=inputs,
+                  include_code_table=not args.no_code_table)
+    if args.markdown is not None:
+        write_markdown(args.markdown, report, args.lang, inputs=inputs)
     decision = report["decision"]
     print(f"{VERDICTS[decision]} ({decision}) · {len(report['changes'])} changes")
     for name in ("report.html", "report.json", "report.csv"):
